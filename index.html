@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduSuite 3-in-1 — EduGuard AI (MediaPipe Vision) • Học Bài 2 Cột • EduMeet Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Firebase Compat SDK (Auth + Firestore + Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+  <!-- PeerJS WebRTC -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <!-- MediaPipe Tasks Vision (Phát hiện Điện thoại, Người thứ 2 & Rời khỏi Cam) -->
+  <script type="module">
+    import { FilesetResolver, ObjectDetector, FaceDetector } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+    window.MediaPipeVision = { FilesetResolver, ObjectDetector, FaceDetector };
+  </script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Be Vietnam Pro"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* Top Bar 3-in-1 */
+    #edusuite-top-bar {
+      height: 48px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 99990;
+    }
+    .es-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .es-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+    .es-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .es-btn {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #cbd5e1;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .es-btn:hover { background: #334155; color: #ffffff; }
+    .es-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
+    }
+
+    .rainbow-bar {
+      background: linear-gradient(90deg, #ef4444, #f97316, #eab308, #10b981, #06b6d4, #6366f1, #d946ef);
+    }
+
+    /* Anti-Cheat Protection Styles (Clean UI - Không chèn chữ chống AI lên đề) */
+    body.ac-protected {
+      -webkit-user-select: none !important;
+      user-select: none !important;
+    }
+    body.ac-protected input,
+    body.ac-protected textarea {
+      -webkit-user-select: text !important;
+      user-select: text !important;
+    }
+    body.ac-blurred > *:not(#ac-warning-modal):not(#ac-blackout-curtain):not(#ac-camera-pip):not(#toastContainer) {
+      filter: blur(26px) !important;
+      opacity: 0.05 !important;
+      pointer-events: none !important;
+    }
+    #ac-blackout-curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 99997;
+      background: radial-gradient(circle at center, #0f172a 0%, #020617 85%);
+      color: #f8fafc;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 14px;
+      text-align: center;
+      padding: 24px;
+    }
+    #ac-blackout-curtain.active { display: flex !important; }
+
+    /* Camera Proctoring PiP + Bounding Box Canvas */
+    #ac-camera-pip {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      z-index: 99992;
+      width: 220px;
+      height: 165px;
+      border-radius: 14px;
+      background: #020617;
+      border: 2.5px solid #10b981;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.45);
+      display: none;
+      overflow: hidden;
+    }
+    #ac-camera-pip.cam-alert {
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35), 0 14px 32px rgba(220, 38, 38, 0.5) !important;
+    }
+    #ac-camera-pip video,
+    #ac-camera-pip canvas#ac-camera-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    #ac-camera-pip canvas#ac-camera-overlay {
+      z-index: 2;
+      pointer-events: none;
+    }
+    #ac-camera-badge {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      z-index: 3;
+      background: rgba(5, 150, 105, 0.92);
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #ac-camera-badge.badge-danger { background: rgba(220, 38, 38, 0.96) !important; }
+
+    /* Meet Video Grid */
+    .meet-video-tile {
+      position: relative;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      overflow: hidden;
+      aspect-ratio: 16 / 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .meet-video-tile video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .meet-video-tile.local-mirror video {
+      transform: scaleX(-1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR 3-IN-1 -->
+  <div id="edusuite-top-bar">
+    <div class="es-brand">
+      <span class="es-dot"></span>
+      <span>EduSuite 3-in-1</span>
+      <span class="hidden md:inline text-slate-400 font-semibold text-xs">• MediaPipe AI Vision • Firebase Cloud Sync • EduMeet Live</span>
+    </div>
+    <nav class="es-nav" aria-label="Chuyển phân hệ">
+      <button type="button" data-suite-app="eduguard" onclick="switchSuiteApp('eduguard')" class="es-btn active">
+        1. Khảo Thí EduGuard AI
+      </button>
+      <button type="button" data-suite-app="learning" onclick="switchSuiteApp('learning')" class="es-btn">
+        2. Học Bài 2 Cột & Luyện Giải
+      </button>
+      <button type="button" data-suite-app="edumeet" onclick="switchSuiteApp('edumeet')" class="es-btn">
+        3. Phòng Họp Video & Meet Riêng
+      </button>
+    </nav>
+  </div>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[99999] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- ANTI-CHEAT OVERLAYS (MEDIAPIPE OBJECT & FACE DETECTOR)                 -->
+  <!-- ===================================================================== -->
+  <div id="ac-blackout-curtain">
+    <div class="w-16 h-16 rounded-2xl bg-rose-600/20 border border-rose-500/40 text-rose-400 flex items-center justify-center text-3xl">
+      <i class="fa-solid fa-eye-slash"></i>
+    </div>
+    <h3 class="text-xl font-extrabold text-white">MÀN HÌNH ĐÃ TỰ ĐỘNG KHÓA BẢO MẬT</h3>
+    <p id="ac-blackout-reason" class="text-sm text-slate-300 max-w-md">
+      Hệ thống giám sát AI phát hiện dấu hiệu vi phạm quy chế phòng thi.
+    </p>
+  </div>
+
+  <!-- Camera Proctoring PiP with MediaPipe AI Bounding Box Overlay -->
+  <div id="ac-camera-pip">
+    <video id="ac-camera-video" autoplay playsinline muted></video>
+    <canvas id="ac-camera-overlay"></canvas>
+    <div id="ac-camera-badge">
+      <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping shrink-0"></span>
+      <span id="ac-camera-badge-txt">MEDIAPIPE AI: SẴN SÀNG</span>
+    </div>
+  </div>
+
+  <!-- Student Integrity Pledge Modal -->
+  <div id="ac-student-gate-modal" class="fixed inset-0 z-[99994] hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="h-1.5 w-full rainbow-bar"></div>
+      <div class="p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-lg shadow">
+              <i class="fa-solid fa-file-signature"></i>
+            </div>
+            <div>
+              <h3 class="text-lg font-extrabold text-slate-900">Bản Cam Kết Danh Dự & Quy Chế Phòng Thi</h3>
+              <p class="text-xs text-slate-500">Xác nhận thông tin thí sinh và kích hoạt giám sát Camera MediaPipe AI.</p>
+            </div>
+          </div>
+          <span id="acPledgeProgressBadge" class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold shrink-0">
+            Đã đồng ý: 0/3
+          </span>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Họ và tên thí sinh *</label>
+              <input id="acGateNameInput" type="text" placeholder="Nhập họ tên..." class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Lớp / Mã số *</label>
+              <input id="acGateClassInput" type="text" placeholder="VD: 12A1" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Thời gian thi (phút) *</label>
+              <input id="acGateDurationSelect" type="number" min="1" max="300" value="45" class="w-full px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 text-xs font-bold text-indigo-950" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
+            <span>Đề thi: <strong id="acGateExamTitle" class="text-slate-900">---</strong></span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-indigo-800">
+              <input id="acRequireCamToggle" type="checkbox" checked class="rounded accent-indigo-600" />
+              <span>Bật Camera AI MediaPipe (Phát hiện ĐT & 2 người)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 cursor-pointer font-bold text-slate-900">
+            <input id="acPledgeAllCb" type="checkbox" onchange="AntiCheatEngine.togglePledgeAll(this.checked)" class="w-4 h-4 accent-indigo-600" />
+            <span>Đồng ý toàn bộ 3 cam kết quy chế phòng thi</span>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+            <input id="acPledgeCb1" type="checkbox" onchange="AntiCheatEngine.syncPledge()" class="mt-0.5 w-4 h-4 accent-indigo-600" />
+            <span><strong class="text-indigo-700">[Bắt buộc 1]</strong> Tự làm bài độc lập; trước ống kính Camera chỉ có duy nhất 1 mình tôi.</span>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+            <input id="acPledgeCb2" type="checkbox" onchange="AntiCheatEngine.syncPledge()" class="mt-0.5 w-4 h-4 accent-indigo-600" />
+            <span><strong class="text-indigo-700">[Bắt buộc 2]</strong> Không đưa điện thoại vào khung hình, không để người thứ 2 xuất hiện hoặc rời khỏi vùng quét Camera.</span>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+            <input id="acPledgeCb3" type="checkbox" onchange="AntiCheatEngine.syncPledge()" class="mt-0.5 w-4 h-4 accent-indigo-600" />
+            <span><strong class="text-indigo-700">[Bắt buộc 3]</strong> Không chuyển tab hay sao chép đề; tự động khóa và nộp bài nếu vi phạm đủ 3 lần.</span>
+          </label>
+        </div>
+
+        <div class="flex flex-col gap-2 pt-2">
+          <button type="button" onclick="AntiCheatEngine.enterLockedExam()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-signature"></i>
+            <span>Xác Nhận Cam Kết & Bắt Đầu Làm Bài</span>
+          </button>
+          <button type="button" onclick="AntiCheatEngine.hideGate()" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs">
+            Đóng tạm để chọn Môn học hoặc Tạo đề mới trước
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Violation Warning Modal -->
+  <div id="ac-warning-modal" class="fixed inset-0 z-[99999] hidden items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-2 border-rose-500 text-center space-y-4">
+      <div class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <div>
+        <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-extrabold uppercase">Cảnh báo Giám sát MediaPipe AI</span>
+        <h3 id="ac-warning-title" class="text-lg font-extrabold text-slate-900 mt-2">Phát Hiện Vi Phạm Quy Chế!</h3>
+        <p id="ac-warning-msg" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+      </div>
+      <button type="button" onclick="AntiCheatEngine.resumeAfterWarning()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow">
+        Tôi đã hiểu & Quay lại làm bài nghiêm túc
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SUITE 1: EDUGUARD AI — KHẢO THÍ, MEDIAPIPE VISION & FIREBASE CLOUD    -->
+  <!-- ===================================================================== -->
+  <div id="suite-eduguard" class="flex-1 flex flex-col">
+    <header class="bg-white border-b border-slate-200 sticky top-[48px] z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-base text-slate-900">EduGuard AI</span>
+              <span id="fbGlobalStatusPill" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                <i class="fa-solid fa-cloud mr-1"></i>Firebase: Đã kết nối
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 hidden sm:block">MediaPipe AI phát hiện điện thoại / 2 người / rời cam • Đồng bộ đề & điểm Firebase</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 overflow-x-auto">
+          <button id="egTabBtn-exam" onclick="switchEgTab('exam')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm whitespace-nowrap">
+            <i class="fa-solid fa-pen-to-square mr-1"></i> Làm bài thi
+          </button>
+          <button id="egTabBtn-manage" onclick="switchEgTab('manage')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 whitespace-nowrap">
+            <i class="fa-solid fa-bolt mr-1"></i> Tạo đề & Đẩy Cloud
+          </button>
+          <button id="egTabBtn-report" onclick="switchEgTab('report')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 whitespace-nowrap">
+            <i class="fa-solid fa-trophy mr-1"></i> Kết quả & BXH Firebase
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+      <!-- TAB 1.1: EXAM WORKSPACE -->
+      <section id="egView-exam" class="space-y-5">
+        <!-- Firebase Exam Code Quick Join Bar -->
+        <div class="bg-white rounded-2xl px-4 py-3 border border-indigo-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 text-xs">
+            <span class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-cloud-arrow-down"></i>
+            </span>
+            <div>
+              <p class="font-extrabold text-slate-900">Tải Đề Thi Từ Firebase Cloud Bằng Mã Đề</p>
+              <p class="text-[11px] text-slate-500">Nhập mã đề (VD: EG892A) để tải bộ đề từ máy chủ Firebase và tự động lưu điểm khi nộp</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <input id="cloudJoinExamCodeInput" type="text" maxlength="12" placeholder="MÃ ĐỀ CLOUD..." class="flex-1 sm:w-44 px-3 py-2 rounded-xl border border-indigo-300 bg-indigo-50/50 font-mono text-xs font-extrabold uppercase tracking-wider text-indigo-950 focus:outline-none" />
+            <button type="button" onclick="loadExamFromFirebaseCode()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow shrink-0">
+              <i class="fa-solid fa-download mr-1"></i> Tải đề Cloud
+            </button>
+          </div>
+        </div>
+
+        <!-- Control Bar -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <i class="fa-regular fa-user text-indigo-600 text-xs"></i>
+                <input id="studentNameInput" type="text" value="Bùi Nguyễn Tiến Dũng" class="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none w-44" />
+              </div>
+              <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <i class="fa-solid fa-school text-indigo-600 text-xs"></i>
+                <input id="studentClassInput" type="text" value="
